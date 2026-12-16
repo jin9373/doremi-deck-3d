@@ -58,6 +58,12 @@ h2:first-child{margin-top:8px}
 h2 em{font-style:normal;font-size:11px;font-weight:600;color:var(--sageink);background:var(--sel);border:1px solid #D7E3D7;border-radius:6px;padding:2px 6px}
 .grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px}
 .grid.row{grid-auto-flow:row}
+.grid.two{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+#quad{gap:5px;margin-top:6px}
+#quad button{min-height:36px;padding:0 4px;font-size:12.5px;background:var(--sheet);border:1px solid var(--line2);color:#5B544B;font-weight:600}
+#quad button[aria-pressed=true]{background:var(--sel);border-color:var(--sage);color:var(--sageink)}
+#specLine{margin:0 0 7px;font-size:11.5px;line-height:1.4;color:var(--muted);font-variant-numeric:tabular-nums}
+.note.err{color:#C0453A;font-weight:600}
 .step{display:flex;align-items:center;background:var(--sheet);border:1px solid var(--line2);border-radius:11px;overflow:hidden;min-height:44px}
 .step button{border:0;background:transparent;color:var(--sageink);font-size:20px;width:32%;min-width:36px;min-height:42px;border-radius:0}
 .step button:disabled{opacity:.28}
@@ -168,6 +174,7 @@ footer a{min-height:32px;background:none;border:0;font-weight:500;font-size:12px
 <aside id="panel">
 <div class="sticky">
 <div id="phead"><b>데크 면적</b><output id="result"></output></div>
+<p id="specLine"></p>
 <nav id="tabs">
 <button data-tab="a" aria-pressed="true">모양·치수</button>
 <button data-tab="b" aria-pressed="false">계단·난간</button>
@@ -182,9 +189,16 @@ footer a{min-height:32px;background:none;border:0;font-weight:500;font-size:12px
 <button data-v="L"><svg viewBox="0 0 30 21"><path d="M2 1H28V20H17V10H2Z"/></svg>ㄱ자형</button>
 <button data-v="circle"><svg viewBox="0 0 30 21"><circle cx="15" cy="10.5" r="10"/></svg>원형</button>
 </div>
+<div class="grid" id="quad" hidden>
+<button data-v="rect">가로·세로</button>
+<button data-v="free">변 4개</button>
+</div>
 <div id="roundSize"></div>
 <div class="grid" id="size"></div>
 <div class="grid" id="arms"></div>
+<div class="grid two" id="quadBox"></div>
+<p id="geoNote" class="note" hidden></p>
+<p id="geoErr" class="note err" hidden></p>
 <p id="hint" class="note"></p>
 <h2>데크 컬러</h2>
 <div class="grid" id="color">
@@ -316,7 +330,8 @@ const wood=k=>WOOD[k]||WOOD.oak;
 
 const options={w:5,d:3,armW:2,armD:1.5,shape:'rect',color:'oak',dir:'x',stairs:true,rail:true,
  type:'mix',railColor:'oak',railSame:true,railH:1,night:false,lightN:12,diameter:5,h:1,count:2,autoSteps:true,
- maskrect:15,masktri:7,maskL:63,maskcircle:15,light:'floor'};
+ maskrect:15,masktri:7,maskL:63,maskcircle:15,light:'floor',
+ quad:'rect',qa:5,qb:3,qc:5,qd:3,qe:0};
 const key='doremi.deck.preview.v4';
 try{
  const saved=JSON.parse(localStorage.getItem(key));
@@ -329,6 +344,8 @@ try{
  }
 }catch{}
 const S=Object.assign({yaw:-.53,pitch:.64,zoom:1},options);
+/* 현재 형상 계산 결과 — 변 길이를 넣으면 코드가 꼭짓점 좌표를 풀어 담아 둔다 */
+let G={ok:true,poly:null,polyW:0,polyD:0,msg:'',note:'',auto:false};
 
 /* ── 사진 합성 상태 ── */
 const PS={on:false,img:null,name:'',pts:[],zoom:1,pitch:30,yaw:0,panX:0,panY:0,alpha:.95,flip:false};
@@ -336,6 +353,100 @@ let photoInfo=null, exporting=false;
 
 const roundDeck=()=>S.shape==='circle';
 const dims=()=>roundDeck()?{w:S.diameter,d:S.diameter}:{w:S.w,d:S.d};
+
+/* ── 사각형: 기본(가로·세로) / 변 4개(임의 사각형)
+   사용자는 변 길이만 넣고, 각도·좌표는 코드가 풀어서 정한다. ── */
+function shoelace(poly){
+ let s=0;
+ for(let i=0;i<poly.length;i++){
+  const a=poly[i],b=poly[(i+1)%poly.length];
+  s+=a[0]*b[1]-b[0]*a[1];
+ }
+ return Math.abs(s)/2;
+}
+function centerPolyX(poly){
+ const bb=polyBBox(poly),cx=(bb.x0+bb.x1)/2;
+ return poly.map(([x,y])=>[x-cx,y]);
+}
+/* 네 변 a(앞)·b(오른쪽)·c(뒤)·d(왼쪽) + 대각선(앞오른쪽 ↔ 뒤왼쪽)
+   대각선을 두 삼각형으로 나눠 풀면 임의 사각형이 한 가지로 정해진다. */
+function quadAutoE(a,b,c,d){
+ const den=a*d+b*c;
+ if(!(den>1e-9))return Math.min(a+d,b+c)/2;
+ const v=(a*d*(b*b+c*c)+b*c*(a*a+d*d))/den;
+ return Math.sqrt(Math.max(1e-6,v));
+}
+function quadE(){
+ const a=S.qa,b=S.qb,c=S.qc,d=S.qd;
+ return S.qe>0?S.qe:quadAutoE(a,b,c,d);
+}
+function quadPoly(){
+ const a=S.qa,b=S.qb,c=S.qc,d=S.qd;
+ const auto=!(S.qe>0);
+ const e=quadE();
+ const lo=Math.max(Math.abs(a-d),Math.abs(b-c)),hi=Math.min(a+d,b+c);
+ if(!(lo<e-1e-9&&e<hi-1e-9)){
+  return {ok:false,msg:'이 변 길이로는 사각형을 그릴 수 없습니다. 대각선은 '+lo.toFixed(2)+'~'+hi.toFixed(2)+' m 사이여야 합니다.'};
+ }
+ /* 앞오른쪽 꼭짓점을 원점, 앞 변(a)을 왼쪽으로 — 나머지 두 점을 원의 교점으로 풀다 */
+ const blx=(d*d-e*e-a*a)/(2*a),bl2=e*e-blx*blx;
+ if(!(bl2>0))return {ok:false,msg:'이 변 길이로는 사각형을 그릴 수 없습니다. 대각선이나 변 길이를 조정해 주세요.'};
+ const bly=-Math.sqrt(bl2);
+ const BL=[blx,bly];
+ const ux=blx/e,uy=bly/e;
+ const t=(b*b-c*c+e*e)/(2*e),hh=b*b-t*t;
+ if(!(hh>=0))return {ok:false,msg:'대각선이 두 삼각형을 이루지 못합니다. 대각선을 '+lo.toFixed(2)+'~'+hi.toFixed(2)+' m 사이로 맞춰 주세요.'};
+ const hh2=Math.sqrt(hh),nx=-uy,ny=ux;
+ const p1=[ux*t+nx*hh2,uy*t+ny*hh2],p2=[ux*t-nx*hh2,uy*t-ny*hh2];
+ const cross=p=>ux*p[1]-uy*p[0];
+ const BR=cross(p1)>0?p1:p2;                 /* 앞왼쪽 점의 반대쪽 — 겹치지 않는 사각형 */
+ let poly=[BL,BR,[0,0],[-a,0]];              /* [뒤왼, 뒤오른, 앞오른, 앞왼] */
+ const bb=polyBBox(poly);
+ const depth=Math.max(.2,bb.y1-bb.y0);
+ const cx=(bb.x0+bb.x1)/2;
+ poly=poly.map(([x,y])=>[x-cx,y-(bb.y1-depth/2)]);
+ return {ok:true,poly,w:bb.x1-bb.x0,depth,e,auto};
+}
+function buildGeo(){
+ if(S.shape==='rect'&&S.quad==='free'){
+  const r=quadPoly();
+  if(!r.ok){G={ok:false,poly:null,polyW:0,polyD:0,msg:r.msg,note:'',auto:false};return}
+  S.w=Math.round(r.w*100)/100;
+  S.d=Math.round(r.depth*100)/100;
+  G={ok:true,poly:r.poly,polyW:r.w,polyD:r.depth,msg:'',note:'',auto:r.auto};
+  return;
+ }
+ const poly=footprint(),bb=polyBBox(poly);
+ G={ok:true,poly,polyW:bb.x1-bb.x0,polyD:bb.y1-bb.y0,msg:'',note:'',auto:false};
+}
+function deckArea(){
+ const {w,d}=dims();
+ if(roundDeck())return Math.PI*(w/2)**2;
+ if(S.shape==='tri')return w*d/2;                                  /* 두 변(직각을 끼는 변) → ½·가로·세로 */
+ if(S.shape==='L')return w*S.armD+S.armW*(d-S.armD);
+ if(S.shape==='rect'&&S.quad==='free')return G.poly?shoelace(G.poly):0; /* 두 삼각형 넓이의 합 */
+ return w*d;
+}
+function n1(v){
+ return String(Math.round(Number(v)*100)/100);
+}
+function railTotal(m){
+ if(!S.rail||!m||!m.sides)return 0;
+ return m.sides.filter(s=>s.enabled).reduce((a,s)=>a+s.length,0);
+}
+/* 상단 규격 표시 — 도형별로 짧게 */
+function shapeSpec(){
+ const {w,d}=dims();
+ if(roundDeck())return '원 지름 '+n1(S.diameter)+' m';
+ if(S.shape==='tri')return '삼각형 '+n1(w)+' × '+n1(d)+' m (빗변 '+Math.hypot(w,d).toFixed(1)+' m)';
+ if(S.shape==='L')return 'ㄱ자형 '+n1(w)+' × '+n1(d)+' m (오른쪽 폭 '+n1(S.armW)+' · 위쪽 폭 '+n1(S.armD)+')';
+ if(S.quad==='free')return '변 '+n1(S.qa)+'/'+n1(S.qb)+'/'+n1(S.qc)+'/'+n1(S.qd)+' m · 대각선 '+quadE().toFixed(1)+' m'+(G.auto?' (자동)':'');
+ return '사각형 '+n1(w)+' × '+n1(d)+' m';
+}
+function specText(){
+ const t=shapeSpec();
+ return G.ok?t:t+' · 입력값 확인 필요';
+}
 const polar=(r,a)=>[r*Math.cos(a),r*Math.sin(a)];
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const faceNames={
@@ -391,23 +502,49 @@ function legGrid(){
  if(S.shape==='L'){
   const split=S.armD-d/2-.13;
   rows.splice(0,rows.length,...range(.13-d/2,split),...range(split,d/2-.13).slice(1));
+  for(const y of rows){
+   let l=.13-w/2,r=w/2-.13;
+   if(y>S.armD-d/2)l=w/2-S.armW+.13;
+   for(const x of range(l,r))legs.push([x,y]);
+  }
+  return legs;
  }
+ if(roundDeck()){
+  for(const y of rows){
+   const r=Math.sqrt(Math.max(0,(w/2-.105)**2-y*y));
+   for(const x of range(-r,r))legs.push([x,y]);
+  }
+  return legs;
+ }
+ /* 사각형·변 4개·삼각형: 다각형을 가로로 잘라 그 폭 안에 기둥을 놓는다 */
+ const poly=(M&&M.poly)?M.poly:footprint();
  for(const y of rows){
-  let l=.13-w/2,r=w/2-.13;
-  if(roundDeck()){
-   r=Math.sqrt(Math.max(0,(w/2-.105)**2-y*y));l=-r;
-  }else if(S.shape==='tri'){
-   r=Math.max(0,(y+d/2)*w/(2*d)-.115);l=-r;
-   if(y+d/2<.18){legs.push([0,.23-d/2]);continue}
-  }else if(S.shape==='L'&&y>S.armD-d/2)l=w/2-S.armW+.13;
-  for(const x of range(l,r))legs.push([x,y]);
+  const sp=spanAt(poly,y);
+  if(!sp)continue;
+  const lo=sp[0]+.13,hi=sp[1]-.13;
+  if(hi-lo<.14){legs.push([(sp[0]+sp[1])/2,y]);continue}
+  for(const x of range(lo,hi))legs.push([x,y]);
  }
  return legs;
+}
+function spanAt(poly,y){
+ let lo=Infinity,hi=-Infinity;
+ for(let i=0;i<poly.length;i++){
+  const a=poly[i],b=poly[(i+1)%poly.length];
+  if(Math.abs(a[1]-b[1])<1e-9)continue;
+  if((a[1]-y)*(b[1]-y)>0)continue;
+  const t=(y-a[1])/(b[1]-a[1]);
+  if(t<-1e-9||t>1+1e-9)continue;
+  const x=a[0]+(b[0]-a[0])*t;
+  if(x<lo)lo=x;
+  if(x>hi)hi=x;
+ }
+ return hi>=lo?[lo,hi]:null;
 }
 function footprint(){
  const {w,d}=dims(),x=w/2,y=d/2;
  if(roundDeck())return Array.from({length:128},(_,i)=>polar(x,i*Math.PI/64));
- if(S.shape==='tri')return [[0,-y],[x,y],[-x,y]];
+ if(S.shape==='tri')return [[-x,-y],[x,y],[-x,y]];   /* 직각삼각형: 가로(앞변)·세로(왼변) 두 변, 빗변은 저절로 */
  if(S.shape==='L')return [[-x,-y],[x,-y],[x,y],[x-S.armW,y],[x-S.armW,S.armD-y],[-x,S.armD-y]];
  return [[-x,-y],[x,-y],[x,y],[-x,y]];
 }
@@ -441,7 +578,7 @@ window.addEventListener('orientationchange',()=>setTimeout(resizeCanvas,180));
 
 function setupCam(){
  const {w,d}=dims();
- const ext=Math.max(1.6,Math.max(w,d));
+ const ext=Math.max(1.6,Math.max(w,d),G.polyW||0,G.polyD||0);
  cam.cy=Math.cos(S.yaw);cam.sy=Math.sin(S.yaw);
  cam.cp=Math.cos(S.pitch);cam.sp=Math.sin(S.pitch);
  cam.ppm=Math.min(VW,VH*1.34)*0.66/ext*S.zoom;
@@ -982,6 +1119,13 @@ function drawMeasures(fitting=false){
   labels.push({x:lx,y:ly,r:halfW,text});
  }
  if(roundDeck())measure(P(-x,0,z),P(x,0,z),w,false);
+ else if(S.shape==='rect'&&S.quad==='free'&&M.sides){
+  /* 변마다 길이가 다르므로 각 변을 따로 잰다 */
+  for(const s of M.sides){
+   const a=M.poly[s.i],b=M.poly[(s.i+1)%M.poly.length];
+   measure(P(a[0],a[1],z),P(b[0],b[1],z),Math.round(s.length*100)/100,false);
+  }
+ }
  else{
   measure(P(-x,y,z),P(x,y,z),w,false);
   const side=S.shape==='tri'?0:-x;
@@ -1115,6 +1259,23 @@ function faceControls(m){
   btn.setAttribute('aria-pressed',side.enabled);
  }
 }
+function hintText(){
+ if(roundDeck())return '지름 2~15 m · 한 번에 0.1 m씩 조절';
+ if(S.shape==='tri')return '직각을 끼는 두 변만 넣으면 빗변은 자동으로 나옵니다. 1~30 m · 0.1 m씩';
+ if(S.shape==='L')return '가로·세로와 ㄱ자 폭 · 1~30 m · 한 번에 0.1 m씩 조절';
+ if(S.quad==='free')return '변 길이만 넣으면 각도·좌표는 저절로 계산됩니다.';
+ return '가로·세로 1~30 m · 한 번에 0.1 m씩 조절';
+}
+/* 고른 모드의 칸만 보여 준다 */
+function shownFields(){
+ const out=new Set(['h']);
+ if(S.shape==='circle'){out.add('diameter');return out}
+ if(S.shape==='L'){out.add('w');out.add('d');out.add('armW');out.add('armD');return out}
+ if(S.shape==='tri'){out.add('w');out.add('d');return out}
+ if(S.quad==='free'){['qa','qb','qc','qd','qe'].forEach(k=>out.add(k));return out}
+ out.add('w');out.add('d');
+ return out;
+}
 function refreshOptions(){
  $('size').hidden=roundDeck();
  $('roundSize').hidden=!roundDeck();
@@ -1136,8 +1297,12 @@ function refreshOptions(){
 
 }
 $('count').onchange=()=>{S.autoSteps=false;S.count=Number($('count').value);S.zoom=1;sync()};
-const fields={w:'가로',d:'세로',armW:'오른쪽 폭',armD:'위쪽 폭',diameter:'지름',h:'높이'};
-const limits=k=>k==='h'?[.2,1.5]:k==='diameter'?[2,15]:k==='w'||k==='d'?[1,30]:[.4,S[k==='armW'?'w':'d']-.3];
+const fields={w:'가로',d:'세로',qa:'a 앞 변',qb:'b 오른쪽 변',qc:'c 뒤 변',qd:'d 왼쪽 변',qe:'대각선',armW:'오른쪽 폭',armD:'위쪽 폭',diameter:'지름',h:'데크 높이'};
+const limits=k=>k==='h'?[.2,1.5]
+ :k==='diameter'?[2,15]
+ :k==='qe'?[0,45]
+ :(k==='w'||k==='d'||k==='qa'||k==='qb'||k==='qc'||k==='qd')?[1,30]
+ :[.4,S[k==='armW'?'w':'d']-.3];
 function sync(active='',save=true){
  for(const k in fields){
   if(k==='h'){                       /* 데크 높이는 cm 로 보여 준다 (기본 100cm = 1.0m) */
@@ -1146,12 +1311,19 @@ function sync(active='',save=true){
    if(hi){ if(active!=='h')hi.value=Math.round(S.h*100); hi.min=20;hi.max=150; }
    continue;
   }
+  if(k==='qe'){                      /* 대각선: 비우면 0 = 자동 */
+   const v=Number(S.qe);
+   S.qe=Number.isFinite(v)&&v>0?Math.round(clamp(v,.2,45)*100)/100:0;
+   const qi=$('qe');
+   if(qi){ if(active!=='qe')qi.value=S.qe?S.qe:''; qi.min=0;qi.max=45; }
+   continue;
+  }
   const scale=k==='diameter'?10:100;
   S[k]=Math.round(clamp(S[k],...limits(k))*scale)/scale;
   const input=$(k);
   if(k!==active)input.value=S[k];
   if(k==='w'||k==='d'){
-   const title=S.shape==='tri'?(k==='w'?'밑변 (가로 m)':'높이 (세로 m)'):fields[k]+' (m)';
+   const title=S.shape==='tri'?(k==='w'?'가로 (m)':'세로 (m)'):fields[k]+' (m)';
    $('label-'+k).textContent=title;
   }
   [input.min,input.max]=limits(k);
@@ -1172,20 +1344,43 @@ function sync(active='',save=true){
   ? '화면에 보이는 조명 '+S.lightN+'개소 기준으로 접수됩니다.'
   : '개소를 0으로 두면 조명 없이 접수됩니다.';
  $('arms').hidden=S.shape!=='L';
- $('hint').textContent=S.shape==='tri'?'삼각형의 밑변과 높이를 각각 입력하세요. 1~30 m · 한 번에 0.1 m씩 조절':'가로·세로 1~30 m · 한 번에 0.1 m씩 조절';
+ $('quad').hidden=S.shape!=='rect';
+ $('hint').textContent=hintText();
  $('type').hidden=!S.rail;
  $('scene').classList.toggle('dark',S.night&&!photoActive());
  document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',S[b.parentNode.id]===b.dataset.v));
  document.querySelectorAll('.switch').forEach(b=>{if(b.id!=='flip')b.setAttribute('aria-pressed',S[b.id])});
  refreshOptions();
- const {w,d}=dims();
- const area=roundDeck()?Math.PI*(w/2)**2:S.shape==='tri'?w*d/2:S.shape==='L'?w*S.armD+S.armW*(d-S.armD):w*d;
- $('result').innerHTML=(Math.round((area+1e-10)*100)/100).toFixed(2)+' ㎡<small>'+(area/3.3058).toFixed(1)+' 평</small>';
- M={poly:footprint(),z:S.h,base:S.h-Math.min(.19,.08+S.h*.13),steps:[],front:S.shape==='tri'?1:2};
- M.legs=legGrid();
- M.sides=edges(M);M.posts=uniquePosts(M.sides);
- faceControls(M);
- if(S.stairs)addSteps(M);
+ buildGeo();
+ const shown=shownFields();
+ for(const k in fields){const el=$('field-'+k);if(el)el.hidden=!shown.has(k)}
+ /* 「데크 높이」 칸은 지금 모드의 입력 칸들 뒤에 둔다 */
+ const hBox=$('field-h');
+ const hTarget=(S.shape==='rect'&&S.quad==='free')?$('quadBox'):$('size');
+ if(hBox&&hBox.parentNode!==hTarget)hTarget.append(hBox);
+ if(G.ok){
+  M={poly:G.poly,z:S.h,base:S.h-Math.min(.19,.08+S.h*.13),steps:[],front:S.shape==='tri'?1:2};
+  M.legs=legGrid();
+  M.sides=edges(M);M.posts=uniquePosts(M.sides);
+  faceControls(M);
+  if(S.stairs)addSteps(M);
+ }
+ const area=G.ok?deckArea():0;
+ $('result').innerHTML=G.ok
+  ?(Math.round((area+1e-10)*100)/100).toFixed(2)+' ㎡<small>'+(area/3.3058).toFixed(1)+' 평</small>'
+  :'—<small>입력 확인</small>';
+ $('geoErr').hidden=G.ok||!G.msg;
+ if(!G.ok)$('geoErr').textContent=G.msg;
+ const note=(S.shape==='rect'&&S.quad==='free'&&!(S.qe>0))
+  ?'대각선을 비우면 지금 네 변으로 가장 자연스러운 값 '+quadAutoE(S.qa,S.qb,S.qc,S.qd).toFixed(2)+' m 로 그립니다.'
+  :'';
+ $('geoNote').hidden=!note;
+ if(note)$('geoNote').textContent=note;
+ if(S.shape==='rect'&&S.quad==='free'){
+  const qi=$('qe');
+  if(qi)qi.placeholder='자동 '+quadAutoE(S.qa,S.qb,S.qc,S.qd).toFixed(2);
+ }
+ $('specLine').textContent=specText(area);
  syncPhotoUI();
  schedule();
  if(save)try{
@@ -1196,12 +1391,16 @@ function sync(active='',save=true){
 for(const [k,name] of Object.entries(fields)){
  const cm=k==='h';
  const el=document.createElement('div');
+ el.id='field-'+k;
  el.innerHTML='<label id="label-'+k+'" for="'+k+'">'+name+(cm?' (cm)':' (m)')+'</label><div class="step"><button aria-label="'+name+' 줄이기">−</button><input type="number" step="'+(cm?5:0.01)+'" inputmode="decimal" id="'+k+'"><button aria-label="'+name+' 늘리기">+</button></div>';
- $(k==='diameter'?'roundSize':k.startsWith('arm')?'arms':'size').append(el);
+ $(k==='diameter'?'roundSize':k.startsWith('arm')?'arms':k.startsWith('q')?'quadBox':'size').append(el);
  const input=$(k);
  if(k==='diameter')input.step='0.1';
  const delta=cm?.05:.1;
- el.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{S[k]+=i?delta:-delta;S.zoom=1;sync()});
+ el.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
+  if(k==='qe'&&!(S.qe>0))S.qe=Math.round(quadE()*10)/10;   /* 비어 있으면 지금 값에서 시작 */
+  S[k]+=i?delta:-delta;S.zoom=1;sync()
+ });
  input.oninput=()=>{
   const v=input.valueAsNumber;
   if(!Number.isFinite(v))return;
@@ -1209,7 +1408,11 @@ for(const [k,name] of Object.entries(fields)){
   const [lo,hi]=limits(k);
   if(v>=lo&&v<=hi){S[k]=v;S.zoom=1;sync(k)}
  };
- input.onblur=()=>{ if(Number.isFinite(input.valueAsNumber)){ if(cm)S.h=input.valueAsNumber/100; else S[k]=input.valueAsNumber } S.zoom=1;sync() };
+ input.onblur=()=>{
+  if(k==='qe'){S.qe=Number.isFinite(input.valueAsNumber)?input.valueAsNumber:0;S.zoom=1;sync();return}
+  if(Number.isFinite(input.valueAsNumber)){ if(cm)S.h=input.valueAsNumber/100; else S[k]=input.valueAsNumber }
+  S.zoom=1;sync()
+ };
  input.onkeydown=e=>{
   if(e.key==='Enter')input.blur();
   if(S.shape==='tri'&&(k==='w'||k==='d')&&['ArrowUp','ArrowDown'].includes(e.key)){
@@ -1220,10 +1423,27 @@ for(const [k,name] of Object.entries(fields)){
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
  const k=b.parentNode.id;
  if(k==='railColor'&&S.railSame){S.railSame=false}
+ const prev=k==='quad'?S.quad:'';
  S[k]=b.dataset.v;
  if(k==='shape')S.zoom=1;
+ if(k==='quad')afterQuadChange(prev);
  sync();
 });
+/* 모드를 바꿀 때는 지금 화면의 형상을 최대한 그대로 이어받는다 */
+function sideLens(poly){
+ const L=i=>{const a=poly[i],b=poly[(i+1)%poly.length];return Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])*100)/100};
+ return {c:L(0),b:L(1),a:L(2),d:L(3)};
+}
+function afterQuadChange(prev){
+ if(!prev||prev===S.quad)return;
+ S.zoom=1;
+ if(S.quad==='free'){
+  /* 지금 사각형(가로·세로)을 네 변으로 옮기고 대각선은 비워 둔다 = 자동(직사각형은 자동값이 곧 대각선) */
+  S.qa=Math.round(S.w*10)/10;S.qb=Math.round(S.d*10)/10;
+  S.qc=Math.round(S.w*10)/10;S.qd=Math.round(S.d*10)/10;
+  S.qe=0;
+ }
+}
 document.querySelectorAll('.switch').forEach(b=>b.onclick=()=>{S[b.id]=!S[b.id];sync()});
 
 /* ── 난간 높이 (기둥 높이) ── */
@@ -1524,11 +1744,7 @@ function askFaceNames(){
  return (M&&M.sides?M.sides.filter(s=>s.enabled).map(s=>s.name):[]);
 }
 function askSpecText(){
- const a=Math.round(S.w*10)/10,b=Math.round(S.d*10)/10;
- const size=S.shape==='circle'?'원형 지름 '+S.diameter.toFixed(1)+' m'
-  :S.shape==='tri'?'삼각형 밑변 '+a+' × 높이 '+b+' m'
-  :S.shape==='L'?'ㄱ자형 '+a+' × '+b+' m (오른쪽 폭 '+S.armW.toFixed(1)+' · 위쪽 폭 '+S.armD.toFixed(1)+')'
-  :'사각형 '+a+' × '+b+' m';
+ const size=shapeSpec();
  const tName=S.type==='h'?'가로형':S.type==='v'?'세로형':'혼합형';
  const faces=askFaceNames();
  const total=faceNames[S.shape].length;
@@ -1537,7 +1753,7 @@ function askSpecText(){
  return size+' · '+(S.stairs?'계단 '+S.count+'단':'계단 없음')
   +' · 난간 '+railText
   +(S.night?' · 조명 '+S.lightN+'개소':'')
-  +(S.shape==='L'||S.shape==='tri'?'':' · 면적 '+$('result').textContent.split('㎡')[0].trim()+' ㎡');
+  +(G.ok?' · 면적 '+(Math.round((deckArea()+1e-10)*100)/100).toFixed(2)+' ㎡':' · 면적 확인 필요');
 }
 function askFaces(){
  return (M&&M.sides?M.sides.map(s=>!!s.enabled):[]);
