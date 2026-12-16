@@ -42,6 +42,11 @@ canvas:active{cursor:grabbing}
 #photoBar{position:absolute;top:8px;right:10px;display:flex;gap:5px}
 #photoBar button{min-height:34px;padding:0 10px;font-size:12.5px;background:var(--sheet);border:1px solid var(--line);color:var(--ink);border-radius:10px;font-weight:600}
 #hintBar{position:absolute;left:0;bottom:8px;width:100%;text-align:center;font-size:11.5px;color:#9A9184;pointer-events:none}
+/* 3D 화면 모서리 워터마크 — 작고 반투명, 조작을 막지 않는다(pointer-events:none). 저장 이미지에는 가운데 큰 워터마크가 따로 박힌다 */
+#wmTag{position:absolute;right:10px;bottom:9px;z-index:3;pointer-events:none;user-select:none;-webkit-user-select:none;font-size:11px;font-weight:700;letter-spacing:-.02em;line-height:1.4;color:var(--sageink);background:rgba(253,252,250,.55);border:1px solid rgba(50,98,80,.15);border-radius:999px;padding:2px 8px;opacity:.62}
+#scene.dark #wmTag{color:#E4ECE8;background:rgba(20,24,32,.42);border-color:rgba(228,236,232,.18)}
+#scene.photo #wmTag{color:#2E5A49;background:rgba(253,252,250,.62)}
+@media(max-width:899px){#hintBar{bottom:30px}}
 #pickTip{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);padding:7px 13px;border-radius:999px;background:var(--sheet);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--sageink);white-space:nowrap;pointer-events:none;box-shadow:0 4px 14px #332e281a}
 #panel{position:relative;z-index:2;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;background:var(--sheet);border-top:1px solid var(--line);border-radius:24px 24px 0 0;box-shadow:0 -8px 22px #332e280f;padding:0 12px calc(70px + env(safe-area-inset-bottom))}
 .sticky{position:sticky;top:0;z-index:4;background:var(--sheet);padding-top:10px;margin:0 -12px;padding-left:12px;padding-right:12px;border-radius:24px 24px 0 0;box-shadow:0 8px 12px -10px #332e2826}
@@ -59,10 +64,19 @@ h2 em{font-style:normal;font-size:11px;font-weight:600;color:var(--sageink);back
 .grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px}
 .grid.row{grid-auto-flow:row}
 .grid.two{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
-#quad{gap:5px;margin-top:6px}
-#quad button{min-height:36px;padding:0 4px;font-size:12.5px;background:var(--sheet);border:1px solid var(--line2);color:#5B544B;font-weight:600}
-#quad button[aria-pressed=true]{background:var(--sel);border-color:var(--sage);color:var(--sageink)}
+#quad,#triMode{gap:5px;margin-top:6px}
+#quad button,#triMode button{min-height:36px;padding:0 4px;font-size:12.5px;background:var(--sheet);border:1px solid var(--line2);color:#5B544B;font-weight:600}
+#quad button[aria-pressed=true],#triMode button[aria-pressed=true]{background:var(--sel);border-color:var(--sage);color:var(--sageink)}
 #specLine{margin:0 0 7px;font-size:11.5px;line-height:1.4;color:var(--muted);font-variant-numeric:tabular-nums}
+/* 도형 치수 입력 팝업 — 모바일은 바텀시트, PC는 3D를 안 가리는 오른쪽 사이드 */
+#shapePop{position:fixed;left:0;right:0;bottom:0;z-index:45;padding:0 8px calc(8px + env(safe-area-inset-bottom));pointer-events:none}
+#shapeCard{pointer-events:auto;width:100%;background:var(--sheet);border:1px solid var(--line);border-radius:20px 20px 14px 14px;box-shadow:0 18px 44px #332e2833;padding:10px 14px 14px;overflow-y:auto;overscroll-behavior:contain;animation:shapePopUp .16s ease-out}
+@keyframes shapePopUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+#shapePopHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 2px}
+#shapePopHead b{font-size:15px;font-weight:700;color:var(--ink)}
+#shapeClose{min-height:36px;padding:0 12px;font-size:12.5px;border-radius:10px;border:1px solid var(--line2);background:var(--sheet);color:#5B544B;font-weight:600}
+#shapeCard h2:first-child{margin-top:4px}
+#shapeHint{margin-top:8px}
 .note.err{color:#C0453A;font-weight:600}
 .step{display:flex;align-items:center;background:var(--sheet);border:1px solid var(--line2);border-radius:11px;overflow:hidden;min-height:44px}
 .step button{border:0;background:transparent;color:var(--sageink);font-size:20px;width:32%;min-width:36px;min-height:42px;border-radius:0}
@@ -148,6 +162,9 @@ footer a{min-height:32px;background:none;border:0;font-weight:500;font-size:12px
  #fit{top:12px;right:14px}
  #photoBar{top:12px;right:14px}
  #pickTip{font-size:13px}
+ #shapePop{left:auto;top:96px;right:14px;bottom:auto;width:402px;max-width:calc(100vw - 28px);padding:0}
+ #shapeCard{max-height:calc(100vh - 114px);border-radius:16px;animation:shapePopSide .16s ease-out}
+ @keyframes shapePopSide{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
 }
 </style>
 <body>
@@ -170,6 +187,7 @@ footer a{min-height:32px;background:none;border:0;font-weight:500;font-size:12px
 </div>
 <div id="pickTip" hidden>앞쪽 변 양 끝을 두 번 찍어 주세요 (0/2)</div>
 <small id="hintBar">드래그로 회전 · 두 손가락 또는 휠로 확대·축소</small>
+<span id="wmTag" aria-hidden="true">도레미디자인</span>
 </div>
 <aside id="panel">
 <div class="sticky">
@@ -189,17 +207,7 @@ footer a{min-height:32px;background:none;border:0;font-weight:500;font-size:12px
 <button data-v="L"><svg viewBox="0 0 30 21"><path d="M2 1H28V20H17V10H2Z"/></svg>ㄱ자형</button>
 <button data-v="circle"><svg viewBox="0 0 30 21"><circle cx="15" cy="10.5" r="10"/></svg>원형</button>
 </div>
-<div class="grid" id="quad" hidden>
-<button data-v="rect">가로·세로</button>
-<button data-v="free">변 4개</button>
-</div>
-<div id="roundSize"></div>
-<div class="grid" id="size"></div>
-<div class="grid" id="arms"></div>
-<div class="grid two" id="quadBox"></div>
-<p id="geoNote" class="note" hidden></p>
-<p id="geoErr" class="note err" hidden></p>
-<p id="hint" class="note"></p>
+<p id="shapeHint" class="note">도형을 누르면 그 도형의 치수 입력 창이 열립니다.</p>
 <h2>데크 컬러</h2>
 <div class="grid" id="color">
 <button data-v="oak"><i style="--c:#c1915c"></i>오크</button>
@@ -279,6 +287,27 @@ footer a{min-height:32px;background:none;border:0;font-weight:500;font-size:12px
 <footer><a href="https://www.doremiworks.co.kr" target="_blank" rel="noopener">도레미디자인 시공 홈페이지 ↗</a><a href="https://www.doremispace.co.kr" target="_blank" rel="noopener">자재몰 ↗</a></footer>
 </aside>
 </main>
+<div id="shapePop" hidden>
+<div id="shapeCard" role="dialog" aria-modal="false" aria-labelledby="shapePopTitle" tabindex="-1">
+<div id="shapePopHead"><b id="shapePopTitle">치수 입력</b><button id="shapeClose">닫기</button></div>
+<div class="grid" id="quad" hidden>
+<button data-v="rect">가로·세로</button>
+<button data-v="free">변 4개</button>
+</div>
+<div class="grid" id="triMode" hidden>
+<button data-v="right">직각</button>
+<button data-v="sides">세 변</button>
+</div>
+<div id="roundSize"></div>
+<div class="grid" id="size"></div>
+<div class="grid" id="arms"></div>
+<div class="grid two" id="quadBox"></div>
+<div class="grid two" id="triBox"></div>
+<p id="geoNote" class="note" hidden></p>
+<p id="geoErr" class="note err" hidden></p>
+<p id="hint" class="note"></p>
+</div>
+</div>
 <button id="askFab">문의하기</button>
 <div id="askWrap" hidden>
 <div id="askCard" role="dialog" aria-modal="true" aria-labelledby="askTitle">
@@ -331,7 +360,7 @@ const wood=k=>WOOD[k]||WOOD.oak;
 const options={w:5,d:3,armW:2,armD:1.5,shape:'rect',color:'oak',dir:'x',stairs:true,rail:true,
  type:'mix',railColor:'oak',railSame:true,railH:1,night:false,lightN:12,diameter:5,h:1,count:2,autoSteps:true,
  maskrect:15,masktri:7,maskL:63,maskcircle:15,light:'floor',
- quad:'rect',qa:5,qb:3,qc:5,qd:3,qe:0};
+ quad:'rect',qa:5,qb:3,qc:5,qd:3,qe:0,triMode:'right',ta:4,tb:5,tc:6};
 const key='doremi.deck.preview.v4';
 try{
  const saved=JSON.parse(localStorage.getItem(key));
@@ -352,7 +381,36 @@ const PS={on:false,img:null,name:'',pts:[],zoom:1,pitch:30,yaw:0,panX:0,panY:0,a
 let photoInfo=null, exporting=false;
 
 const roundDeck=()=>S.shape==='circle';
-const dims=()=>roundDeck()?{w:S.diameter,d:S.diameter}:{w:S.w,d:S.d};
+const dims=()=>{
+ if(roundDeck())return {w:S.diameter,d:S.diameter};
+ if(S.shape==='tri'&&S.triMode==='sides'){const r=triSidesPoly();if(r.ok)return {w:r.w,d:r.depth}}
+ return {w:S.w,d:S.d};
+};
+
+/* ── 삼각형: 직각(가로·세로) / 세 변(a·b·c — 직각이 아니어도 되는 임의 삼각형)
+   세 변 길이만 넣으면 꼭짓점 좌표·각도를 코드가 풀고, 각도·좌표는 묻지 않는다. ── */
+const triOk=(a,b,c)=>a+b>c+1e-6&&a+c>b+1e-6&&b+c>a+1e-6;
+function triSidesArea(a,b,c){
+ if(!triOk(a,b,c))return 0;
+ const s=(a+b+c)/2;
+ return Math.sqrt(Math.max(0,s*(s-a)*(s-b)*(s-c)));          /* 헤론 공식 */
+}
+function triSidesPoly(){
+ const a=S.ta,b=S.tb,c=S.tc;
+ if(!triOk(a,b,c)){
+  const long=Math.max(a,b,c),sum=a+b+c-long;
+  return {ok:false,msg:'세 변이 삼각형을 이루지 못합니다. 가장 긴 변 '+n1(long)+' m 가 나머지 두 변의 합 '+n1(sum)+' m 보다 짧아야 합니다.'};
+ }
+ /* 앞 변(a)을 바닥에 두고, 오른쪽 변(b)·왼쪽 변(c)이 되는 꼭지점을 원의 교점으로 푼다 */
+ const px=(c*c-b*b)/(2*a);
+ const h2=b*b-(px-a/2)**2;
+ if(!(h2>0))return {ok:false,msg:'세 변이 삼각형을 이루지 못합니다. 변 길이를 조정해 주세요.'};
+ let poly=[[px,-Math.sqrt(h2)],[a/2,0],[-a/2,0]];   /* [뒤 꼭지점, 앞오른, 앞왼] — 변0(우)=b · 변1(앞)=a · 변2(좌)=c */
+ const bb=polyBBox(poly);
+ const cx=(bb.x0+bb.x1)/2,cy=(bb.y0+bb.y1)/2;
+ poly=poly.map(([x,y])=>[x-cx,y-cy]);
+ return {ok:true,poly,w:bb.x1-bb.x0,depth:bb.y1-bb.y0};
+}
 
 /* ── 사각형: 기본(가로·세로) / 변 4개(임의 사각형)
    사용자는 변 길이만 넣고, 각도·좌표는 코드가 풀어서 정한다. ── */
@@ -416,13 +474,19 @@ function buildGeo(){
   G={ok:true,poly:r.poly,polyW:r.w,polyD:r.depth,msg:'',note:'',auto:r.auto};
   return;
  }
+ if(S.shape==='tri'&&S.triMode==='sides'){
+  const r=triSidesPoly();
+  if(!r.ok){G={ok:false,poly:null,polyW:0,polyD:0,msg:r.msg,note:'',auto:false};return}
+  G={ok:true,poly:r.poly,polyW:r.w,polyD:r.depth,msg:'',note:'',auto:true};
+  return;
+ }
  const poly=footprint(),bb=polyBBox(poly);
  G={ok:true,poly,polyW:bb.x1-bb.x0,polyD:bb.y1-bb.y0,msg:'',note:'',auto:false};
 }
 function deckArea(){
  const {w,d}=dims();
  if(roundDeck())return Math.PI*(w/2)**2;
- if(S.shape==='tri')return w*d/2;                                  /* 두 변(직각을 끼는 변) → ½·가로·세로 */
+ if(S.shape==='tri')return S.triMode==='sides'?triSidesArea(S.ta,S.tb,S.tc):w*d/2; /* 세 변 = 헤론 / 직각 = ½·가로·세로 */
  if(S.shape==='L')return w*S.armD+S.armW*(d-S.armD);
  if(S.shape==='rect'&&S.quad==='free')return G.poly?shoelace(G.poly):0; /* 두 삼각형 넓이의 합 */
  return w*d;
@@ -438,7 +502,13 @@ function railTotal(m){
 function shapeSpec(){
  const {w,d}=dims();
  if(roundDeck())return '원 지름 '+n1(S.diameter)+' m';
- if(S.shape==='tri')return '삼각형 '+n1(w)+' × '+n1(d)+' m (빗변 '+Math.hypot(w,d).toFixed(1)+' m)';
+ if(S.shape==='tri'){
+  if(S.triMode==='sides'){
+   const base='삼각형 변 '+n1(S.ta)+'/'+n1(S.tb)+'/'+n1(S.tc)+' m';
+   return triOk(S.ta,S.tb,S.tc)?base+' · 면적 '+triSidesArea(S.ta,S.tb,S.tc).toFixed(2)+' ㎡':base;
+  }
+  return '삼각형 '+n1(w)+' × '+n1(d)+' m (빗변 '+Math.hypot(w,d).toFixed(1)+' m)';
+ }
  if(S.shape==='L')return 'ㄱ자형 '+n1(w)+' × '+n1(d)+' m (오른쪽 폭 '+n1(S.armW)+' · 위쪽 폭 '+n1(S.armD)+')';
  if(S.quad==='free')return '변 '+n1(S.qa)+'/'+n1(S.qb)+'/'+n1(S.qc)+'/'+n1(S.qd)+' m · 대각선 '+quadE().toFixed(1)+' m'+(G.auto?' (자동)':'');
  return '사각형 '+n1(w)+' × '+n1(d)+' m';
@@ -544,7 +614,10 @@ function spanAt(poly,y){
 function footprint(){
  const {w,d}=dims(),x=w/2,y=d/2;
  if(roundDeck())return Array.from({length:128},(_,i)=>polar(x,i*Math.PI/64));
- if(S.shape==='tri')return [[-x,-y],[x,y],[-x,y]];   /* 직각삼각형: 가로(앞변)·세로(왼변) 두 변, 빗변은 저절로 */
+ if(S.shape==='tri'){
+  if(S.triMode==='sides'){const r=triSidesPoly();if(r.ok)return r.poly}
+  return [[-x,-y],[x,y],[-x,y]];   /* 직각삼각형: 가로(앞변)·세로(왼변) 두 변, 빗변은 저절로 */
+ }
  if(S.shape==='L')return [[-x,-y],[x,-y],[x,y],[x-S.armW,y],[x-S.armW,S.armD-y],[-x,S.armD-y]];
  return [[-x,-y],[x,-y],[x,y],[-x,y]];
 }
@@ -1119,8 +1192,8 @@ function drawMeasures(fitting=false){
   labels.push({x:lx,y:ly,r:halfW,text});
  }
  if(roundDeck())measure(P(-x,0,z),P(x,0,z),w,false);
- else if(S.shape==='rect'&&S.quad==='free'&&M.sides){
-  /* 변마다 길이가 다르므로 각 변을 따로 잰다 */
+ else if(((S.shape==='rect'&&S.quad==='free')||(S.shape==='tri'&&S.triMode==='sides'))&&M.sides){
+  /* 변마다 길이가 다르므로 각 변을 따로 잰다 (임의 사각형 · 세 변 삼각형) */
   for(const s of M.sides){
    const a=M.poly[s.i],b=M.poly[(s.i+1)%M.poly.length];
    measure(P(a[0],a[1],z),P(b[0],b[1],z),Math.round(s.length*100)/100,false);
@@ -1158,6 +1231,21 @@ function drawMeasures(fitting=false){
  ctx.restore();
 }
 
+/* ── 저장 이미지 워터마크: 가운데에 크게, 반투명(흰색 + 살짝 그림자)
+   exporting=true 일 때만 그린다 — 화면에는 작은 모서리 표시(#wmTag)만 보인다. ── */
+function drawWatermark(){
+ const txt='도레미디자인';
+ const fs=Math.max(30,Math.min(VW*0.14,VH*0.22));
+ ctx.save();
+ ctx.font='800 '+fs.toFixed(1)+'px system-ui,"Malgun Gothic",sans-serif';
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.shadowColor='rgba(30,24,18,.20)';
+ ctx.shadowBlur=Math.max(4,fs*0.05);
+ ctx.shadowOffsetY=Math.max(1,fs*0.02);
+ ctx.fillStyle='rgba(255,255,255,.20)';
+ ctx.fillText(txt,VW/2,VH/2);
+ ctx.restore();
+}
 /* ── 사진 레이어 ── */
 function photoActive(){return PS.on&&!!PS.img}
 function drawPhotoLayer(){
@@ -1196,6 +1284,7 @@ function draw(){
  if(!M||!VW)return;
  const T=theme();
  ctx.setTransform(dpr,0,0,dpr,0,0);
+ if(S.shape==='tri'&&S.triMode==='sides'&&!G.ok){ctx.clearRect(0,0,VW,VH);return} /* 세 변이 삼각형을 못 이루면 그리지 않는다 */
  if(photoActive()){
   photoSetup();
   drawPhotoLayer();
@@ -1212,6 +1301,7 @@ function draw(){
   drawRail(M,T);
   ctx.restore();
   drawRefPoints();
+  if(exporting)drawWatermark();
   return;
  }
  cam.mode='preview';
@@ -1232,6 +1322,7 @@ function draw(){
  if(near)for(let j=M.steps.length-1;j>=0;j--)drawDeck(M.steps[j],T);
  drawRail(M,T);
  if(showSize)drawMeasures();
+ if(exporting)drawWatermark();
 }
 function schedule(){
  if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()});
@@ -1261,7 +1352,9 @@ function faceControls(m){
 }
 function hintText(){
  if(roundDeck())return '지름 2~15 m · 한 번에 0.1 m씩 조절';
- if(S.shape==='tri')return '직각을 끼는 두 변만 넣으면 빗변은 자동으로 나옵니다. 1~30 m · 0.1 m씩';
+ if(S.shape==='tri')return S.triMode==='sides'
+  ? '세 변 길이만 넣으면 각도·좌표는 자동으로 계산됩니다. 1~30 m · 0.1 m씩'
+  : '직각을 끼는 두 변만 넣으면 빗변은 자동으로 나옵니다. 1~30 m · 0.1 m씩';
  if(S.shape==='L')return '가로·세로와 ㄱ자 폭 · 1~30 m · 한 번에 0.1 m씩 조절';
  if(S.quad==='free')return '변 길이만 넣으면 각도·좌표는 저절로 계산됩니다.';
  return '가로·세로 1~30 m · 한 번에 0.1 m씩 조절';
@@ -1271,7 +1364,10 @@ function shownFields(){
  const out=new Set(['h']);
  if(S.shape==='circle'){out.add('diameter');return out}
  if(S.shape==='L'){out.add('w');out.add('d');out.add('armW');out.add('armD');return out}
- if(S.shape==='tri'){out.add('w');out.add('d');return out}
+ if(S.shape==='tri'){
+  if(S.triMode==='sides'){out.add('ta');out.add('tb');out.add('tc');return out}
+  out.add('w');out.add('d');return out;
+ }
  if(S.quad==='free'){['qa','qb','qc','qd','qe'].forEach(k=>out.add(k));return out}
  out.add('w');out.add('d');
  return out;
@@ -1297,11 +1393,11 @@ function refreshOptions(){
 
 }
 $('count').onchange=()=>{S.autoSteps=false;S.count=Number($('count').value);S.zoom=1;sync()};
-const fields={w:'가로',d:'세로',qa:'a 앞 변',qb:'b 오른쪽 변',qc:'c 뒤 변',qd:'d 왼쪽 변',qe:'대각선',armW:'오른쪽 폭',armD:'위쪽 폭',diameter:'지름',h:'데크 높이'};
+const fields={w:'가로',d:'세로',qa:'a 앞 변',qb:'b 오른쪽 변',qc:'c 뒤 변',qd:'d 왼쪽 변',qe:'대각선',ta:'a 앞 변',tb:'b 오른쪽 변',tc:'c 왼쪽 변',armW:'오른쪽 폭',armD:'위쪽 폭',diameter:'지름',h:'데크 높이'};
 const limits=k=>k==='h'?[.2,1.5]
  :k==='diameter'?[2,15]
  :k==='qe'?[0,45]
- :(k==='w'||k==='d'||k==='qa'||k==='qb'||k==='qc'||k==='qd')?[1,30]
+ :(k==='w'||k==='d'||k==='qa'||k==='qb'||k==='qc'||k==='qd'||k==='ta'||k==='tb'||k==='tc')?[1,30]
  :[.4,S[k==='armW'?'w':'d']-.3];
 function sync(active='',save=true){
  for(const k in fields){
@@ -1345,6 +1441,7 @@ function sync(active='',save=true){
   : '개소를 0으로 두면 조명 없이 접수됩니다.';
  $('arms').hidden=S.shape!=='L';
  $('quad').hidden=S.shape!=='rect';
+ $('triMode').hidden=S.shape!=='tri';
  $('hint').textContent=hintText();
  $('type').hidden=!S.rail;
  $('scene').classList.toggle('dark',S.night&&!photoActive());
@@ -1356,7 +1453,7 @@ function sync(active='',save=true){
  for(const k in fields){const el=$('field-'+k);if(el)el.hidden=!shown.has(k)}
  /* 「데크 높이」 칸은 지금 모드의 입력 칸들 뒤에 둔다 */
  const hBox=$('field-h');
- const hTarget=(S.shape==='rect'&&S.quad==='free')?$('quadBox'):$('size');
+ const hTarget=(S.shape==='rect'&&S.quad==='free')?$('quadBox'):(S.shape==='tri'&&S.triMode==='sides')?$('triBox'):$('size');
  if(hBox&&hBox.parentNode!==hTarget)hTarget.append(hBox);
  if(G.ok){
   M={poly:G.poly,z:S.h,base:S.h-Math.min(.19,.08+S.h*.13),steps:[],front:S.shape==='tri'?1:2};
@@ -1393,7 +1490,7 @@ for(const [k,name] of Object.entries(fields)){
  const el=document.createElement('div');
  el.id='field-'+k;
  el.innerHTML='<label id="label-'+k+'" for="'+k+'">'+name+(cm?' (cm)':' (m)')+'</label><div class="step"><button aria-label="'+name+' 줄이기">−</button><input type="number" step="'+(cm?5:0.01)+'" inputmode="decimal" id="'+k+'"><button aria-label="'+name+' 늘리기">+</button></div>';
- $(k==='diameter'?'roundSize':k.startsWith('arm')?'arms':k.startsWith('q')?'quadBox':'size').append(el);
+ $(k==='diameter'?'roundSize':k.startsWith('arm')?'arms':k.startsWith('q')?'quadBox':k.startsWith('t')?'triBox':'size').append(el);
  const input=$(k);
  if(k==='diameter')input.step='0.1';
  const delta=cm?.05:.1;
@@ -1415,7 +1512,7 @@ for(const [k,name] of Object.entries(fields)){
  };
  input.onkeydown=e=>{
   if(e.key==='Enter')input.blur();
-  if(S.shape==='tri'&&(k==='w'||k==='d')&&['ArrowUp','ArrowDown'].includes(e.key)){
+  if(S.shape==='tri'&&['w','d','ta','tb','tc'].includes(k)&&['ArrowUp','ArrowDown'].includes(e.key)){
    e.preventDefault();S[k]+=e.key==='ArrowUp'?.1:-.1;S.zoom=1;sync();
   }
  };
@@ -1423,12 +1520,46 @@ for(const [k,name] of Object.entries(fields)){
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
  const k=b.parentNode.id;
  if(k==='railColor'&&S.railSame){S.railSame=false}
- const prev=k==='quad'?S.quad:'';
+ const prev=k==='quad'?S.quad:k==='triMode'?S.triMode:'';
  S[k]=b.dataset.v;
  if(k==='shape')S.zoom=1;
  if(k==='quad')afterQuadChange(prev);
+ if(k==='triMode')afterTriModeChange(prev);
  sync();
+ if(k==='shape')openShapePop();
 });
+/* ── 도형 치수 입력 팝업 (모바일 바텀시트 / PC 오른쪽 사이드 — 3D를 가리지 않는다) ── */
+const SHAPE_TITLE={rect:'사각형 치수',tri:'삼각형 치수',L:'ㄱ자형 치수',circle:'원형 치수'};
+function fitShapePop(){
+ if($('shapePop').hidden)return;
+ const card=$('shapeCard');
+ if(window.matchMedia('(min-width:900px)').matches){
+  /* PC 오른쪽 사이드: 면적·규격 줄(.sticky)은 가리지 않게 그 아래부터 */
+  const st=document.querySelector('#panel .sticky').getBoundingClientRect();
+  const top=Math.max(96,Math.round(st.bottom+6));
+  $('shapePop').style.top=top+'px';
+  card.style.maxHeight=Math.max(160,Math.round(window.innerHeight-top-14))+'px';
+  return;
+ }
+ $('shapePop').style.top='';
+ const bottom=$('scene').getBoundingClientRect().bottom;
+ card.style.maxHeight=Math.max(150,Math.round(window.innerHeight-bottom-10))+'px';
+}
+function openShapePop(){
+ $('shapePopTitle').textContent=SHAPE_TITLE[S.shape]||'치수 입력';
+ $('shapePop').hidden=false;
+ fitShapePop();
+}
+function closeShapePop(){ $('shapePop').hidden=true; }
+$('shapeClose').onclick=closeShapePop;
+document.addEventListener('pointerdown',e=>{
+ if($('shapePop').hidden)return;
+ const t=e.target;
+ if(t instanceof Node&&($('shapeCard').contains(t)||t.closest('#shape')))return;
+ closeShapePop();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('shapePop').hidden)closeShapePop()});
+window.addEventListener('resize',fitShapePop);
 /* 모드를 바꿀 때는 지금 화면의 형상을 최대한 그대로 이어받는다 */
 function sideLens(poly){
  const L=i=>{const a=poly[i],b=poly[(i+1)%poly.length];return Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])*100)/100};
@@ -1442,6 +1573,19 @@ function afterQuadChange(prev){
   S.qa=Math.round(S.w*10)/10;S.qb=Math.round(S.d*10)/10;
   S.qc=Math.round(S.w*10)/10;S.qd=Math.round(S.d*10)/10;
   S.qe=0;
+ }
+}
+/* 삼각형 모드(직각 ↔ 세 변)를 바꿀 때도 지금 형상을 최대한 이어받는다 */
+function afterTriModeChange(prev){
+ if(!prev||prev===S.triMode)return;
+ S.zoom=1;
+ if(S.triMode==='sides'){
+  S.ta=Math.round(clamp(S.w,1,30)*10)/10;
+  S.tb=Math.round(clamp(S.d,1,30)*10)/10;
+  S.tc=Math.round(clamp(Math.hypot(S.w,S.d),1,30)*10)/10;   /* 빗변을 셋째 변으로 */
+ }else{
+  S.w=Math.round(clamp(S.ta,1,30)*10)/10;
+  S.d=Math.round(clamp(S.tb,1,30)*10)/10;
  }
 }
 document.querySelectorAll('.switch').forEach(b=>b.onclick=()=>{S[b.id]=!S[b.id];sync()});
