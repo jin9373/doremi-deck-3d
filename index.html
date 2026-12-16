@@ -83,7 +83,9 @@ select#count{min-height:40px;border-radius:10px;background:var(--sheet);border:1
 #faces button:disabled{opacity:.34;cursor:default}
 #rise{color:var(--muted);font-size:11.5px}
 .ol{margin:6px 0 10px;padding-left:18px;font-size:12.5px;color:var(--muted);line-height:1.6}
-.filebtn{display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:11px;background:var(--sheet);border:1px dashed #CFC5B2;color:var(--ink);font-weight:600;font-size:14px;cursor:pointer;padding:0 10px}
+.filebtn{display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:11px;background:var(--sheet);border:1px dashed #CFC5B2;color:var(--ink);font-weight:600;font-size:14px;cursor:pointer;padding:0 10px;white-space:nowrap;text-align:center;line-height:1.2}
+.filebtn:active{background:var(--sel)}
+@media (max-width:374px){.filebtn{font-size:13px;padding:0 6px}}
 .filebtn.on{border-style:solid;border-color:var(--sage);color:var(--sageink);background:var(--sel)}
 .row2{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;margin-top:8px}
 .ghost{background:var(--sheet);border:1px solid var(--line2);color:var(--ink);font-weight:600}
@@ -238,7 +240,10 @@ footer a{min-height:32px;background:none;border:0;font-weight:500;font-size:12px
 <li>사진 위에서 데크가 놓일 앞쪽 변 양 끝을 톡톡 두 번 찍습니다.</li>
 <li>입력한 데크 실측 치수와 두 점 사이 거리로 크기와 각도를 자동으로 맞춥니다.</li>
 </ol>
-<label class="filebtn" id="fileLabel">현장 사진 선택<input id="photoFile" type="file" accept="image/*" hidden></label>
+<div class="row2" id="photoBtns">
+<label class="filebtn" id="camLabel">📷 카메라 촬영<input id="cameraFile" type="file" accept="image/*" capture="environment" hidden></label>
+<label class="filebtn" id="fileLabel">🖼️ 갤러리 선택<input id="photoFile" type="file" accept="image/*" hidden></label>
+</div>
 <div class="row2">
 <button id="pickBtn" class="ghost">기준점 다시 찍기</button>
 <button id="clearPhoto" class="ghost">사진 지우기</button>
@@ -1289,9 +1294,12 @@ function setTab(t){
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 
 /* ── 사진 합성 ── */
-const photoFile=$('photoFile');
-photoFile.onchange=()=>{
- const f=photoFile.files&&photoFile.files[0];
+const photoFile=$('photoFile'),cameraFile=$('cameraFile');
+function setPhotoBtnOn(on){
+ ['camLabel','fileLabel'].forEach(id=>{const el=$(id);if(el)el.classList.toggle('on',!!on)});
+}
+function loadPhotoInput(input){
+ const f=input.files&&input.files[0];
  if(!f)return;
  const url=URL.createObjectURL(f);
  const img=new Image();
@@ -1299,19 +1307,20 @@ photoFile.onchange=()=>{
   PS.img=img;PS.name=f.name;PS.on=true;PS.pts=[];
   PS.zoom=1;PS.pitch=30;PS.yaw=0;PS.panX=0;PS.panY=0;PS.alpha=.95;PS.flip=false;
   URL.revokeObjectURL(url);
-  $('fileLabel').classList.add('on');
-  $('fileLabel').firstChild.nodeValue='현장 사진 바꾸기';
+  setPhotoBtnOn(true);
   try{photoFile.value=''}catch(e){}
+  try{cameraFile.value=''}catch(e){}
   syncPhotoUI();schedule();
   toast('사진을 올렸습니다. 앞쪽 변 양 끝을 두 번 찍어 주세요.');
  };
  img.onerror=()=>{URL.revokeObjectURL(url);toast('사진을 열 수 없습니다. 다른 파일로 시도해 주세요.')};
  img.src=url;
-};
+}
+photoFile.onchange=()=>loadPhotoInput(photoFile);
+cameraFile.onchange=()=>loadPhotoInput(cameraFile);
 $('clearPhoto').onclick=()=>{
  PS.on=false;PS.img=null;PS.pts=[];PS.name='';
- $('fileLabel').classList.remove('on');
- $('fileLabel').firstChild.nodeValue='현장 사진 선택';
+ setPhotoBtnOn(false);
  syncPhotoUI();schedule();
  toast('사진을 닫고 3D 미리보기로 돌아왔습니다.');
 };
