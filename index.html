@@ -1,5 +1,6 @@
 <!doctype html>
-<!-- 도레미 데크 3D 시안기 v19 (2026-12-16) — 현장 사진 합성 원근 정합: 핀홀 카메라 역산 -->
+<!-- 도레미 데크 3D 시안기 v19 (2026-12-16) — 현장 사진 합성 원근 정합: 핀홀 카메라 역산
+     2026-12-17 보완 — 데크 높이 하한 200mm→100mm · 원형(원) 모드에서도 데크 높이 칸 표시 -->
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="deck-version" content="v19">
@@ -1484,7 +1485,7 @@ function refreshOptions(){
 }
 $('count').onchange=()=>{S.autoSteps=false;S.count=Number($('count').value);S.zoom=1;sync()};
 const fields={w:'가로',d:'세로',qa:'a 앞 변',qb:'b 오른쪽 변',qc:'c 뒤 변',qd:'d 왼쪽 변',qe:'대각선',ta:'a 앞 변',tb:'b 오른쪽 변',tc:'c 왼쪽 변',armW:'오른쪽 폭',armD:'위쪽 폭',diameter:'지름',h:'데크 높이'};
-const limits=k=>k==='h'?[.2,1.5]
+const limits=k=>k==='h'?[.1,1.5]          /* 데크 높이 100mm(0.1m) ~ 1,500mm(1.5m) */
  :k==='diameter'?[2,15]
  :k==='qe'?[0,45]
  :(k==='w'||k==='d'||k==='qa'||k==='qb'||k==='qc'||k==='qd'||k==='ta'||k==='tb'||k==='tc')?[1,30]
@@ -1492,9 +1493,9 @@ const limits=k=>k==='h'?[.2,1.5]
 function sync(active='',save=true){
  for(const k in fields){
   if(k==='h'){                       /* 데크 높이는 cm 로 보여 준다 (기본 100cm = 1.0m) */
-   S.h=Math.round(clamp(S.h,.2,1.5)*100)/100;
+   S.h=Math.round(clamp(S.h,.1,1.5)*100)/100;
    const hi=$('h');
-   if(hi){ if(active!=='h')hi.value=Math.round(S.h*100); hi.min=20;hi.max=150; }
+   if(hi){ if(active!=='h')hi.value=Math.round(S.h*100); hi.min=10;hi.max=150; }
    continue;
   }
   if(k==='qe'){                      /* 대각선: 비우면 0 = 자동 */
@@ -1541,12 +1542,15 @@ function sync(active='',save=true){
  buildGeo();
  const shown=shownFields();
  for(const k in fields){const el=$('field-'+k);if(el)el.hidden=!shown.has(k)}
- /* 「데크 높이」 칸은 지금 모드의 입력 칸들 뒤에 둔다 */
+ /* 「데크 높이」 칸은 지금 모드의 입력 칸들 뒤에 둔다 — 원형은 「지름」과 같은 칸(#roundSize)에 넣는다.
+    (#size 는 원형에서 숨겨지므로 거기에 두면 높이 칸까지 같이 사라진다 — 2026-12-17 수정) */
  const hBox=$('field-h');
- const hTarget=(S.shape==='rect'&&S.quad==='free')?$('quadBox'):(S.shape==='tri'&&S.triMode==='sides')?$('triBox'):$('size');
+ const hTarget=(S.shape==='rect'&&S.quad==='free')?$('quadBox')
+  :(S.shape==='tri'&&S.triMode==='sides')?$('triBox')
+  :roundDeck()?$('roundSize'):$('size');
  if(hBox&&hBox.parentNode!==hTarget)hTarget.append(hBox);
  if(G.ok){
-  M={poly:G.poly,z:S.h,base:S.h-Math.min(.19,.08+S.h*.13),steps:[],front:S.shape==='tri'?1:2};
+  M={poly:G.poly,z:S.h,base:Math.max(0,S.h-Math.min(.19,.08+S.h*.13)),steps:[],front:S.shape==='tri'?1:2};
   M.legs=legGrid();
   M.sides=edges(M);M.posts=uniquePosts(M.sides);
   faceControls(M);
@@ -1591,7 +1595,7 @@ for(const [k,name] of Object.entries(fields)){
  input.oninput=()=>{
   const v=input.valueAsNumber;
   if(!Number.isFinite(v))return;
-  if(cm){ if(v>=20&&v<=150){S.h=v/100;S.zoom=1;sync('h')} return }
+  if(cm){ if(v>=10&&v<=150){S.h=v/100;S.zoom=1;sync('h')} return }
   const [lo,hi]=limits(k);
   if(v>=lo&&v<=hi){S[k]=v;S.zoom=1;sync(k)}
  };
