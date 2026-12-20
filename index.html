@@ -101,7 +101,8 @@ i{width:86%;height:24px;background:repeating-linear-gradient(177deg,transparent 
 .note{margin:8px 0 0;font-size:11.5px;color:var(--muted);line-height:1.45}
 .rowline{display:flex;align-items:center;gap:8px;margin:4px 0 8px}
 .rowline label{margin:0;flex:1}
-select#count{min-height:40px;border-radius:10px;background:var(--sheet);border:1px solid var(--line2);color:var(--ink);padding:0 8px;font-size:13px}
+select#count,select#fascia{min-height:40px;border-radius:10px;background:var(--sheet);border:1px solid var(--line2);color:var(--ink);padding:0 8px;font-size:13px}
+#fasciaNote{min-height:1.45em}
 #faces{grid-auto-flow:row;margin-bottom:8px}
 #faces button:disabled{opacity:.34;cursor:default}
 #rise{color:var(--muted);font-size:11.5px}
@@ -219,6 +220,9 @@ footer a{min-height:32px;background:none;border:0;font-weight:500;font-size:12px
 </div>
 <h2>데크 방향</h2>
 <div class="grid" id="dir"><button data-v="x">가로</button><button data-v="y">세로</button></div>
+<h2>마감판 <em>옆면 가림</em></h2>
+<div class="rowline"><label for="fascia">마감판(챌판) 장 수</label><select id="fascia" aria-label="마감판 장 수"><option value="auto" data-v="auto">자동 · 전체 가림</option><option value="0" data-v="0">0장 · 안 막음</option><option value="1" data-v="1">1장</option><option value="2" data-v="2">2장</option><option value="3" data-v="3">3장</option><option value="4" data-v="4">4장</option><option value="5" data-v="5">5장</option><option value="6" data-v="6">6장</option><option value="7" data-v="7">7장</option><option value="8" data-v="8">8장</option><option value="9" data-v="9">9장</option><option value="10" data-v="10">10장</option><option value="11" data-v="11">11장</option></select></div>
+<p class="note" id="fasciaNote"></p>
 </section>
 <section class="pane" data-pane="b" hidden>
 <button class="switch" id="stairs"><span>계단</span></button>
@@ -362,7 +366,7 @@ const wood=k=>WOOD[k]||WOOD.oak;
 
 const options={w:5,d:3,armW:2,armD:1.5,shape:'rect',color:'oak',dir:'x',stairs:true,rail:true,
  type:'mix',railColor:'oak',railSame:true,railH:1,night:false,lightN:12,diameter:5,h:1,count:2,autoSteps:true,
- maskrect:15,masktri:7,maskL:63,maskcircle:15,light:'floor',
+ maskrect:15,masktri:7,maskL:63,maskcircle:15,light:'floor',fascia:'auto',
  quad:'rect',qa:5,qb:3,qc:5,qd:3,qe:0,triMode:'right',ta:4,tb:5,tc:6};
 const key='doremi.deck.preview.v4';
 try{
@@ -493,6 +497,33 @@ function deckArea(){
  if(S.shape==='L')return w*S.armD+S.armW*(d-S.armD);
  if(S.shape==='rect'&&S.quad==='free')return G.poly?shoelace(G.poly):0; /* 두 삼각형 넓이의 합 */
  return w*d;
+}
+/* ── 마감판(챌판) : 한 켜 = 데크재 실폭(140mm = 0.14m)
+   자동 = ROUNDUP(데크 높이 ÷ 실폭) — 남는 아래쪽은 로스, 다리가 안 보이게 전체 가림.
+   수동 = 자동 장수 중 0~N장 선택 — 고른 장수만큼만 위에서 아래로 막는다. ── */
+const FASCIA_BOARD_W=0.14;
+function fasciaAutoRows(hM,boardW=FASCIA_BOARD_W){
+ const bw=boardW>2?boardW/1000:boardW;          /* mm(140·150) 로 넘겨도 받는다 */
+ return Math.max(1,Math.ceil(Number(hM)/bw-1e-9));
+}
+function polyPerim(poly){
+ let s=0;
+ for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];s+=Math.hypot(b[0]-a[0],b[1]-a[1]);}
+ return s;
+}
+function fasciaTake(){
+ const autoRows=fasciaAutoRows(S.h,FASCIA_BOARD_W);
+ const auto=(S.fascia==='auto'||S.fascia==null);
+ let rows=auto?autoRows:parseInt(S.fascia,10);
+ if(!Number.isFinite(rows))rows=autoRows;
+ rows=clamp(rows,0,autoRows);
+ const perim=G.ok&&G.poly?polyPerim(G.poly):0;
+ const len=2.4;                                    /* 공개 견적 기준 정척 2,400mm */
+ const perCourse=Math.max(1,Math.ceil(perim/len-1e-9));
+ const boards=rows*perCourse;
+ const coverMm=Math.round(Math.min(S.h*1000,rows*FASCIA_BOARD_W*1000)*10)/10;
+ const lossMm=rows>0?Math.round(Math.max(0,rows*FASCIA_BOARD_W*1000-S.h*1000)*10)/10:0;
+ return {auto,autoRows,rows,perim,perCourse,boards,area:Math.round(boards*FASCIA_BOARD_W*len*100)/100,coverMm,lossMm};
 }
 function n1(v){
  return String(Math.round(Number(v)*100)/100);
@@ -968,6 +999,11 @@ function drawDeck(m,T){
  const H=m.z;
  const pal=deckPal();
  const poly=m.poly;
+ const isDeck=(m===M);
+ const rows=isDeck?(m.fasciaRows||0):0;
+ const rowH=FASCIA_BOARD_W;
+ const zF=Math.max(0,H-rows*rowH);          /* 마감판이 덮는 맨 아래 높이 (위에서 아래로) */
+ const below=Math.min(zF,H);                /* 마감판이 덮지 않은 열린 구간의 윗선 */
  const items=[];
  for(let i=0;i<poly.length;i++){
   const a=poly[i],b=poly[(i+1)%poly.length];
@@ -975,49 +1011,106 @@ function drawDeck(m,T){
   if(cam.mode==='preview'&&backFace(a,b))continue;
   const pr=[[a[0],a[1],low],[b[0],b[1],low],[b[0],b[1],H],[a[0],a[1],H]].map(p=>P(p[0],p[1],p[2]));
   const depth=(pr[0].d+pr[1].d+pr[2].d+pr[3].d)/4;
-  items.push({kind:'side',pr,depth,a,b});
+  items.push({kind:'side',pr,depth,a,b,low});
  }
  if(S.pitch>0)items.push({kind:'top',depth:Infinity});
  items.sort((p,q)=>p.depth-q.depth);
  for(const it of items){
   if(it.kind==='top'){drawTop(m,pal,H);continue}
-  if(m===M&&roundDeck()){
-   const angle=Math.atan2(it.a[1],it.a[0]);
-   ctx.fillStyle=shade(pal.fascia,Math.round(18*Math.cos(angle+.6)));
-   pathPts(it.pr);ctx.fill();ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.85;ctx.stroke();
-   if(Math.round(angle*64/Math.PI)%4===0){
-    ctx.strokeStyle='rgba(0,0,0,.32)';ctx.beginPath();
-    ctx.moveTo(it.pr[0].x,it.pr[0].y);ctx.lineTo(it.pr[3].x,it.pr[3].y);ctx.stroke();
+  const a=it.a,b=it.b,low=it.low;
+  if(isDeck&&roundDeck()){
+   const angle=Math.atan2(a[1],a[0]);
+   /* 열린 아래 구간은 어둡게 (다리가 보인다) */
+   if(below>low+1e-6){
+    const prO=[P(a[0],a[1],low),P(b[0],b[1],low),P(b[0],b[1],below),P(a[0],a[1],below)];
+    pathPts(prO);ctx.fillStyle=shade(pal.fascia,-34);ctx.fill();ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.6;ctx.stroke();
+   }
+   if(rows>0&&H-zF>1e-6){
+    const prR=[P(a[0],a[1],zF),P(b[0],b[1],zF),P(b[0],b[1],H),P(a[0],a[1],H)];
+    ctx.fillStyle=shade(pal.fascia,Math.round(18*Math.cos(angle+.6)));
+    pathPts(prR);ctx.fill();ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.85;ctx.stroke();
+    if(Math.round(angle*64/Math.PI)%4===0){
+     ctx.strokeStyle='rgba(0,0,0,.32)';ctx.beginPath();
+     ctx.moveTo(prR[0].x,prR[0].y);ctx.lineTo(prR[3].x,prR[3].y);ctx.stroke();
+    }
+    /* 켜 경계선 */
+    ctx.strokeStyle='rgba(0,0,0,.16)';ctx.lineWidth=.6;
+    for(let k=1;k<rows;k++){
+     const zh=Math.max(zF,H-k*rowH);if(zh<=zF+1e-6)continue;
+     const p1=P(a[0],a[1],zh),p2=P(b[0],b[1],zh);
+     ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();
+    }
    }
    continue;
   }
   ctx.save();
-  pathPts(it.pr);
-  const g=ctx.createLinearGradient(
-   (it.pr[3].x+it.pr[2].x)/2,(it.pr[3].y+it.pr[2].y)/2,
-   (it.pr[0].x+it.pr[1].x)/2,(it.pr[0].y+it.pr[1].y)/2);
-  g.addColorStop(0,pal.fascia);
-  g.addColorStop(1,pal.fasciaAlt);
-  ctx.fillStyle=g;
-  ctx.fill();
-  ctx.strokeStyle='rgba(0,0,0,.22)';
-  ctx.lineWidth=1;
-  ctx.stroke();
-  const len=moving&&cam.ppm<22?32:2.6;
-  const edgeLen=Math.hypot(it.b[0]-it.a[0],it.b[1]-it.a[1]);
-  const joints=Math.max(1,Math.round(edgeLen/len));
-  ctx.strokeStyle='rgba(0,0,0,.20)';
-  ctx.lineWidth=1;
-  for(let k=1;k<joints;k++){
-   const t=k/joints;
-   const x=it.a[0]+(it.b[0]-it.a[0])*t;
-   const y=it.a[1]+(it.b[1]-it.a[1])*t;
-   const p1=P(x,y,(m.base||0)+.004),p2=P(x,y,H-0.004);
-   ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();
+  if(isDeck){
+   /* 1) 마감판이 덮지 않은 아래 구간 — 속이 보이도록 어둡게 (다리는 그 아래에 그려져 있다) */
+   if(below>low+1e-6){
+    const prO=[P(a[0],a[1],low),P(b[0],b[1],low),P(b[0],b[1],below),P(a[0],a[1],below)];
+    pathPts(prO);
+    ctx.fillStyle=shade(pal.fascia,-34);
+    ctx.fill();
+    ctx.strokeStyle='rgba(0,0,0,.22)';ctx.lineWidth=1;ctx.stroke();
+   }
+   /* 2) 마감판 한 켜씩 — 한 켜 높이 = 데크재 실폭(140mm) */
+   if(rows>0){
+    const len=moving&&cam.ppm<22?32:2.6;
+    const edgeLen=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    const joints=Math.max(1,Math.round(edgeLen/len));
+    for(let k=0;k<rows;k++){
+     const zHi=Math.max(zF,H-k*rowH),zLo=Math.max(zF,H-(k+1)*rowH);
+     if(zHi-zLo<=1e-6)continue;
+     const prR=[P(a[0],a[1],zLo),P(b[0],b[1],zLo),P(b[0],b[1],zHi),P(a[0],a[1],zHi)];
+     pathPts(prR);
+     const g=ctx.createLinearGradient(
+      (prR[3].x+prR[2].x)/2,(prR[3].y+prR[2].y)/2,
+      (prR[0].x+prR[1].x)/2,(prR[0].y+prR[1].y)/2);
+     g.addColorStop(0,pal.fascia);
+     g.addColorStop(1,pal.fasciaAlt);
+     ctx.fillStyle=g;
+     ctx.fill();
+     ctx.strokeStyle='rgba(0,0,0,.22)';ctx.lineWidth=1;ctx.stroke();
+     ctx.strokeStyle='rgba(0,0,0,.20)';ctx.lineWidth=1;
+     for(let j=1;j<joints;j++){
+      const t=j/joints;
+      const x=a[0]+(b[0]-a[0])*t;
+      const y=a[1]+(b[1]-a[1])*t;
+      const p1=P(x,y,zLo+.002),p2=P(x,y,zHi-.002);
+      ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();
+     }
+    }
+    const s1=P(a[0],a[1],H),s2=P(b[0],b[1],H);
+    ctx.strokeStyle='rgba(0,0,0,.28)';
+    ctx.beginPath();ctx.moveTo(s1.x,s1.y);ctx.lineTo(s2.x,s2.y);ctx.stroke();
+   }
+  } else {
+   /* 계단 등 — 기존 그대로 한 면 전체를 마감 재질로 */
+   const pr=[[a[0],a[1],low],[b[0],b[1],low],[b[0],b[1],H],[a[0],a[1],H]].map(p=>P(p[0],p[1],p[2]));
+   pathPts(pr);
+   const g=ctx.createLinearGradient(
+    (pr[3].x+pr[2].x)/2,(pr[3].y+pr[2].y)/2,
+    (pr[0].x+pr[1].x)/2,(pr[0].y+pr[1].y)/2);
+   g.addColorStop(0,pal.fascia);
+   g.addColorStop(1,pal.fasciaAlt);
+   ctx.fillStyle=g;
+   ctx.fill();
+   ctx.strokeStyle='rgba(0,0,0,.22)';ctx.lineWidth=1;ctx.stroke();
+   const len=moving&&cam.ppm<22?32:2.6;
+   const edgeLen=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   const joints=Math.max(1,Math.round(edgeLen/len));
+   ctx.strokeStyle='rgba(0,0,0,.20)';ctx.lineWidth=1;
+   for(let k=1;k<joints;k++){
+    const t=k/joints;
+    const x=a[0]+(b[0]-a[0])*t;
+    const y=a[1]+(b[1]-a[1])*t;
+    const p1=P(x,y,low+.004),p2=P(x,y,H-.004);
+    ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();
+   }
+   const s1=P(a[0],a[1],H),s2=P(b[0],b[1],H);
+   ctx.strokeStyle='rgba(0,0,0,.28)';
+   ctx.beginPath();ctx.moveTo(s1.x,s1.y);ctx.lineTo(s2.x,s2.y);ctx.stroke();
   }
-  const s1=P(it.a[0],it.a[1],H),s2=P(it.b[0],it.b[1],H);
-  ctx.strokeStyle='rgba(0,0,0,.28)';
-  ctx.beginPath();ctx.moveTo(s1.x,s1.y);ctx.lineTo(s2.x,s2.y);ctx.stroke();
   ctx.restore();
  }
 }
@@ -1484,6 +1577,7 @@ function refreshOptions(){
 
 }
 $('count').onchange=()=>{S.autoSteps=false;S.count=Number($('count').value);S.zoom=1;sync()};
+$('fascia').onchange=()=>{S.fascia=$('fascia').value;S.zoom=1;sync()};
 const fields={w:'가로',d:'세로',qa:'a 앞 변',qb:'b 오른쪽 변',qc:'c 뒤 변',qd:'d 왼쪽 변',qe:'대각선',ta:'a 앞 변',tb:'b 오른쪽 변',tc:'c 왼쪽 변',armW:'오른쪽 폭',armD:'위쪽 폭',diameter:'지름',h:'데크 높이'};
 const limits=k=>k==='h'?[.1,1.5]          /* 데크 높이 100mm(0.1m) ~ 1,500mm(1.5m) */
  :k==='diameter'?[2,15]
@@ -1536,10 +1630,24 @@ function sync(active='',save=true){
  $('hint').textContent=hintText();
  $('type').hidden=!S.rail;
  $('scene').classList.toggle('dark',S.night&&!photoActive());
- document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',S[b.parentNode.id]===b.dataset.v));
+ document.querySelectorAll('button[data-v]').forEach(b=>b.setAttribute('aria-pressed',S[b.parentNode.id]===b.dataset.v));
  document.querySelectorAll('.switch').forEach(b=>{if(b.id!=='flip')b.setAttribute('aria-pressed',S[b.id])});
  refreshOptions();
  buildGeo();
+ /* 마감판(챌판) 장 수 선택 — 자동이면 높이에 맞춰 전체 가림, 수동이면 0~autoRows장 */
+ const fAuto=fasciaAutoRows(S.h,FASCIA_BOARD_W);
+ if(S.fascia!=='auto')S.fascia=String(clamp(parseInt(S.fascia,10)||0,0,fAuto));
+ const fSel=$('fascia');
+ if(fSel){
+  const fKey='fascia:'+fAuto;
+  if(fSel.dataset.key!==fKey){
+   fSel.dataset.key=fKey;
+   let html='<option value="auto" data-v="auto">자동 · '+fAuto+'장 (전체 가림)</option><option value="0" data-v="0">0장 · 안 막음</option>';
+   for(let k=1;k<=fAuto;k++)html+='<option value="'+k+'" data-v="'+k+'">'+k+'장'+(k===fAuto?' · 전체 가림':'')+'</option>';
+   fSel.innerHTML=html;
+  }
+  if(document.activeElement!==fSel)fSel.value=S.fascia;
+ }
  const shown=shownFields();
  for(const k in fields){const el=$('field-'+k);if(el)el.hidden=!shown.has(k)}
  /* 「데크 높이」 칸은 지금 모드의 입력 칸들 뒤에 둔다 — 원형은 「지름」과 같은 칸(#roundSize)에 넣는다.
@@ -1550,7 +1658,9 @@ function sync(active='',save=true){
   :roundDeck()?$('roundSize'):$('size');
  if(hBox&&hBox.parentNode!==hTarget)hTarget.append(hBox);
  if(G.ok){
-  M={poly:G.poly,z:S.h,base:Math.max(0,S.h-Math.min(.19,.08+S.h*.13)),steps:[],front:S.shape==='tri'?1:2};
+  const fT=fasciaTake();
+  M={poly:G.poly,z:S.h,base:Math.max(0,S.h-Math.min(.19,.08+S.h*.13)),steps:[],front:S.shape==='tri'?1:2,
+     fasciaRows:fT.rows,fasciaAuto:fT.auto};
   M.legs=legGrid();
   M.sides=edges(M);M.posts=uniquePosts(M.sides);
   faceControls(M);
@@ -1572,6 +1682,14 @@ function sync(active='',save=true){
   if(qi)qi.placeholder='자동 '+quadAutoE(S.qa,S.qb,S.qc,S.qd).toFixed(2);
  }
  $('specLine').textContent=specText(area);
+ /* 마감판 안내 한 줄 */
+ if($('fasciaNote')){
+  const fT=fasciaTake();
+  $('fasciaNote').textContent=!G.ok?'':fT.auto
+   ?'자동: 데크 높이 '+(S.h*100).toFixed(0)+'cm ÷ 마감판 폭 14cm → '+fT.autoRows+'장 · 옆면을 끝까지 가려요'
+   :fT.rows===0?'마감판을 쓰지 않아요 · 옆면 기둥(다리)이 그대로 보여요'
+   :fT.rows+'장 선택 · 위에서 '+(fT.coverMm/10).toFixed(0)+'cm 가림'+(fT.rows<fT.autoRows?' · 아래 '+Math.round(S.h*1000-fT.coverMm)+'mm 열림':' · 전체 가림');
+ }
  syncPhotoUI();
  schedule();
  if(save)try{
@@ -1611,7 +1729,7 @@ for(const [k,name] of Object.entries(fields)){
   }
  };
 }
-document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
+document.querySelectorAll('button[data-v]').forEach(b=>b.onclick=()=>{
  const k=b.parentNode.id;
  if(k==='railColor'&&S.railSame){S.railSame=false}
  const prev=k==='quad'?S.quad:k==='triMode'?S.triMode:'';
@@ -1986,6 +2104,10 @@ function askGas(){return (typeof google!=='undefined'&&google.script&&google.scr
 function askFaceNames(){
  return (M&&M.sides?M.sides.filter(s=>s.enabled).map(s=>s.name):[]);
 }
+function askFasciaText(){
+ const f=fasciaTake();
+ return f.rows===0?'0장 (안 막음)':(f.auto?'자동 ':'')+f.rows+'장';
+}
 function askSpecText(){
  const size=shapeSpec();
  const tName=S.type==='h'?'가로형':S.type==='v'?'세로형':'혼합형';
@@ -1995,6 +2117,7 @@ function askSpecText(){
   :tName+' '+S.railH.toFixed(1)+' m ('+(faces.length>=total?'전체 '+total+'면':faces.join('·')+' '+faces.length+'면')+')';
  return size+' · '+(S.stairs?'계단 '+S.count+'단':'계단 없음')
   +' · 난간 '+railText
+  +' · 마감판 '+askFasciaText()
   +(S.night?' · 조명 '+S.lightN+'개소':'')
   +(G.ok?' · 면적 '+(Math.round((deckArea()+1e-10)*100)/100).toFixed(2)+' ㎡':' · 면적 확인 필요');
 }
@@ -2011,7 +2134,8 @@ function askPayload(route){
   memo:'',shape:S.shape,w:S.w,d:S.d,armW:S.armW,armD:S.armD,diameter:S.diameter,h:S.h,
   dir:S.dir,stairs:S.stairs,count:S.count,rail:S.rail,railType:S.type,railH:S.railH,
   faces:askFaces(),night:S.night,lightPos:S.light,lightN:S.lightN,
-  photo:photoActive(),color:S.color};
+  photo:photoActive(),color:S.color,
+  fasciaMode:S.fascia,fasciaRows:fasciaTake().rows,fasciaAutoRows:fasciaAutoRows(S.h,FASCIA_BOARD_W)};
 }
 function askErr(msg){
  const el=$('askErr');
