@@ -1,9 +1,10 @@
 <!doctype html>
-<!-- 도레미 데크 3D 시안기 v19 (2026-12-16) — 현장 사진 합성 원근 정합: 핀홀 카메라 역산
+<!-- 도레미 데크 3D 시안기 v22 (2026-12-21) — v21 기반 수정: 사진 기준점 좌우 자동 정렬(앞 변 180° 뒤짐 방지) · 사진 모드 드래그 이동/회전 전환 · 변 4개 사각형 네 변(뒤=c·우=b·앞=a·좌=d) 재검증
+     v19 (2026-12-16) — 현장 사진 합성 원근 정합: 핀홀 카메라 역산
      2026-12-17 보완 — 데크 높이 하한 200mm→100mm · 원형(원) 모드에서도 데크 높이 칸 표시 -->
 <html lang="ko">
 <meta charset="utf-8">
-<meta name="deck-version" content="v19">
+<meta name="deck-version" content="v22">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FDFCFA">
 <title>데크 3D 체험 | 도레미디자인</title>
@@ -46,6 +47,11 @@ canvas:active{cursor:grabbing}
 #fit{position:absolute;top:8px;right:10px;min-height:36px;padding:0 12px;font-size:12.5px;background:var(--sheet);border:1px solid var(--line);color:var(--ink);border-radius:11px;box-shadow:0 2px 10px #332e280f;font-weight:600}
 #photoBar{position:absolute;top:8px;right:10px;display:flex;gap:5px}
 #photoBar button{min-height:34px;padding:0 10px;font-size:12.5px;background:var(--sheet);border:1px solid var(--line);color:var(--ink);border-radius:10px;font-weight:600}
+/* v22: 사진 모드 드래그 조작 전환(이동 | 회전) — 한 버튼 안 세그먼트 */
+#photoBar #photoMode{gap:0;padding:0;overflow:hidden}
+#photoMode span{display:flex;align-items:center;justify-content:center;height:32px;padding:0 8px;font-size:12px;color:#857D72;font-weight:600}
+#photoMode .pm-m{border-right:1px solid var(--line)}
+#photoMode[aria-pressed="false"] .pm-m,#photoMode[aria-pressed="true"] .pm-r{background:var(--sel);color:var(--sageink);font-weight:700}
 #hintBar{position:absolute;left:0;bottom:8px;width:100%;text-align:center;font-size:11.5px;color:#9A9184;pointer-events:none}
 /* 3D 화면 모서리 워터마크 — 작고 반투명, 조작을 막지 않는다(pointer-events:none). 저장 이미지에는 가운데 큰 워터마크가 따로 박힌다 */
 #wmTag{position:absolute;right:10px;bottom:9px;z-index:3;pointer-events:none;user-select:none;-webkit-user-select:none;font-size:11px;font-weight:700;letter-spacing:-.02em;line-height:1.4;color:var(--sageink);background:rgba(253,252,250,.55);border:1px solid rgba(50,98,80,.15);border-radius:999px;padding:2px 8px;opacity:.62}
@@ -203,6 +209,7 @@ footer a{min-height:32px;background:none;border:0;font-weight:500;font-size:12px
 <button id="fit">화면 맞춤</button>
 <div id="photoBar" hidden>
 <button id="repick">기준점</button>
+<button id="photoMode" type="button" aria-pressed="false" aria-label="드래그 조작: 이동 (누르면 회전)"><span class="pm-m">이동</span><span class="pm-r">회전</span></button>
 <button id="csvSave">PNG 저장</button>
 </div>
 <div id="pickTip" hidden>앞쪽 변 양 끝을 두 번 찍어 주세요 (0/2)</div>
@@ -405,7 +412,7 @@ const S=Object.assign({yaw:-.53,pitch:.64,zoom:1},options);
 let G={ok:true,poly:null,polyW:0,polyD:0,msg:'',note:'',auto:false};
 
 /* ── 사진 합성 상태 ── */
-const PS={on:false,img:null,name:'',pts:[],zoom:1,pitch:30,autoPitch:30,yaw:0,panX:0,panY:0,alpha:.95,flip:false};
+const PS={on:false,img:null,name:'',pts:[],zoom:1,pitch:30,autoPitch:30,yaw:0,panX:0,panY:0,alpha:.95,flip:false,dragMode:'move'};
 let photoInfo=null, exporting=false;
 
 const roundDeck=()=>S.shape==='circle';
@@ -480,6 +487,8 @@ function quadPoly(){
  const bly=-Math.sqrt(bl2);
  const BL=[blx,bly];
  const ux=blx/e,uy=bly/e;
+ /* v22 확인: p1은 원점(앞오른쪽 [0,0]) 기준 좌표라 t=(b²−c²+e²)/2e · hh=b²−t² 가
+    |BR−[0,0]|=b(오른쪽 변), |BR−BL|=c(뒤 변)를 그대로 만족한다 (v21 값 그대로 유지 — 뒤바꾸면 실제로 뒤/우가 뒤집힌다) */
  const t=(b*b-c*c+e*e)/(2*e),hh=b*b-t*t;
  if(!(hh>=0))return {ok:false,msg:'대각선이 두 삼각형을 이루지 못합니다. 대각선을 '+lo.toFixed(2)+'~'+hi.toFixed(2)+' m 사이로 맞춰 주세요.'};
  const hh2=Math.sqrt(hh),nx=-uy,ny=ux;
@@ -830,7 +839,11 @@ function photoSetup(){
  let poly=M&&M.poly?M.poly:null,front=M&&M.front!=null?M.front:0,pivotX=0;
  if(poly&&!roundDeck()){const A=poly[front],B=poly[(front+1)%poly.length];pivotX=(A[0]+B[0])/2}
  let pts=refPx(),sol=null,real=pts.length===2;
- if(real)sol=photoSolve(pts,L,d,cx,cy,f,th,pivotX);
+ if(real){
+  /* v22: 기준점 2점을 오른쪽→왼쪽으로 찍어도 ex가 항상 화면 왼쪽→오른쪽을 향하게 정렬(앞 변 180° 뒤집힘 방지). PS.pts·마커 번호는 그대로 둔다 */
+  if(pts[1].x<pts[0].x)pts=[pts[1],pts[0]];
+  sol=photoSolve(pts,L,d,cx,cy,f,th,pivotX);
+ }
  if(!sol){
   /* 기준점이 아직 없거나 수평선 위라 풀 수 없으면: 예전처럼 화면 아래 가운데에 미리 보여 준다 */
   const ppm=Math.min(VW,VH*1.35)*.46/L,ax=VW*.5,ay=VH*.74,half=L*ppm/2;
@@ -1902,7 +1915,7 @@ function loadPhotoInput(input){
  const img=new Image();
  img.onload=()=>{
   PS.img=img;PS.name=f.name;PS.on=true;PS.pts=[];
-  PS.zoom=1;PS.pitch=30;PS.yaw=0;PS.panX=0;PS.panY=0;PS.alpha=.95;PS.flip=false;
+  PS.zoom=1;PS.pitch=30;PS.yaw=0;PS.panX=0;PS.panY=0;PS.alpha=.95;PS.flip=false;PS.dragMode='move';
   const est=estimatePitchFromPhoto(img);   /* 하늘이 보이면 수평선으로 피치 초기값을 잡는다 */
   PS.autoPitch=est!=null?est:30;PS.pitch=PS.autoPitch;
   URL.revokeObjectURL(url);
@@ -1918,7 +1931,7 @@ function loadPhotoInput(input){
 photoFile.onchange=()=>loadPhotoInput(photoFile);
 cameraFile.onchange=()=>loadPhotoInput(cameraFile);
 $('clearPhoto').onclick=()=>{
- PS.on=false;PS.img=null;PS.pts=[];PS.name='';
+ PS.on=false;PS.img=null;PS.pts=[];PS.name='';PS.dragMode='move';
  setPhotoBtnOn(false);
  syncPhotoUI();schedule();
  toast('사진을 닫고 3D 미리보기로 돌아왔습니다.');
@@ -1946,6 +1959,7 @@ function savePng(){
 }
 $('savePng').onclick=savePng;
 $('csvSave').onclick=savePng;
+$('photoMode').onclick=()=>{PS.dragMode=PS.dragMode==='rotate'?'move':'rotate';syncPhotoUI();schedule()};
 
 const ADJ=[
  ['panX','좌우 위치',-60,60,1,'%'],
@@ -1995,12 +2009,17 @@ function syncPhotoUI(){
  scene.classList.toggle('dark',!on&&S.night);
  $('tag').textContent=on?'사진 합성':'3D 미리보기';
  $('tools').hidden=on;
+ $('fit').hidden=on;            /* v22: 사진 모드에서는 #photoBar와 자리가 겹쳐 버튼이 가려지므로 숨긴다(자동 맞춤은 패널의 '자동 맞춤으로'가 그대로 담당) */
  $('fit').textContent=on?'자동 맞춤':'화면 맞춤';
  $('photoBar').hidden=!on;
+ const rot=PS.dragMode==='rotate';
+ $('photoMode').setAttribute('aria-pressed',rot?'true':'false');
+ $('photoMode').setAttribute('aria-label',rot?'드래그 조작: 회전 (누르면 이동)':'드래그 조작: 이동 (누르면 회전)');
  $('pickTip').hidden=!(on&&PS.pts.length<2);
  if(on)$('pickTip').textContent='앞쪽 변 양 끝을 두 번 찍어 주세요 ('+PS.pts.length+'/2)';
  $('hintBar').textContent=on
-  ? (PS.pts.length<2?'사진 위 두 점을 탭 → 자동 축척':'드래그로 위치 이동 · 두 손가락으로 크기 조절')
+  ? (PS.pts.length<2?'사진 위 두 점을 탭 → 자동 축척'
+    :(rot?'드래그로 회전·기울기 · 두 손가락으로 크기 조절':'드래그로 위치 이동 · 두 손가락으로 크기 조절'))
   : '드래그로 회전 · 두 손가락 또는 휠로 확대·축소';
  updatePhotoInfo();
  $('flip').setAttribute('aria-pressed',PS.flip);
@@ -2075,8 +2094,14 @@ cv.onpointermove=e=>{
  const dx=e.x-prev.x,dy=e.y-prev.y;
  fingers.set(e.pointerId,{x:e.x,y:e.y});
  if(photoActive()){
-  PS.panX=clamp(PS.panX+dx/VW*100,-70,70);
-  PS.panY=clamp(PS.panY+dy/VH*100,-70,70);
+  if(PS.dragMode==='rotate'){
+   /* v22: 회전 모드 — 가로 드래그 = 요(회전, 슬라이더 범위 -90~90에 맞춤) · 세로 드래그 = 피치(눈높이) */
+   PS.yaw=clamp(PS.yaw+dx*0.35,-90,90);
+   PS.pitch=clamp(PS.pitch+dy*0.18,PHOTO_PITCH_MIN,75);
+  }else{
+   PS.panX=clamp(PS.panX+dx/VW*100,-70,70);
+   PS.panY=clamp(PS.panY+dy/VH*100,-70,70);
+  }
   if(drag&&Math.hypot(e.x-drag.x,e.y-drag.y)>7)drag.moved=true;
   syncAdjLabels();schedule();
   return;
